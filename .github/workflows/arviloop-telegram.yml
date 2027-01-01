@@ -1,0 +1,65 @@
+name: Arviloop Telegram
+on:
+  push:
+    branches: [main]
+    paths: ['news/telegram/*.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arviloop-telegram-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check destination and deliver new announcements
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess, urllib.request, urllib.error
+          token = os.environ.get('BOT_TOKEN','').strip()
+          if not re.fullmatch(r'[0-9]+:[A-Za-z0-9_-]+', token):
+              raise SystemExit('Add TELEGRAM_BOT_TOKEN in repository Actions secrets.')
+          def api(method, **data):
+              try:
+                  req = urllib.request.Request('https://api.telegram.org/bot'+token+'/'+method, json.dumps(data).encode(), {'Content-Type':'application/json'})
+                  with urllib.request.urlopen(req, timeout=25) as result:
+                      response = json.load(result)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit('Telegram HTTP '+str(e.code))
+              except Exception:
+                  raise SystemExit('Check channel before retrying: status unknown.')
+              if not response.get('ok'): raise SystemExit('Telegram rejected request')
+              return response['result']
+          chat = api('getChat', chat_id='@Arviloop')
+          if chat['type']!='channel' or chat.get('username','').lower()!='arviloop':
+              raise SystemExit('Unexpected destination')
+          me = api('getMe')
+          if me['username'].lower()!='arviloopmanagerbot': raise SystemExit('Unexpected bot')
+          admin = api('getChatMember', chat_id=chat['id'], user_id=me['id'])
+          if not admin.get('can_post_messages'): raise SystemExit('Missing Post Messages')
+          print('Verified channel and bot.')
+          if os.environ['GITHUB_EVENT_NAME']!='push': quit()
+          before = os.environ['BEFORE_SHA']
+          if not re.fullmatch('[0-9a-f]{40}',before): raise SystemExit('Invalid revision')
+          paths = subprocess.check_output(['git','diff','--diff-filter=A','--name-only',before,'HEAD','--','news/telegram/']).decode().splitlines()
+          for path in paths:
+              if not re.fullmatch(r'news/telegram/[a-z0-9-]+\.txt',path): continue
+              p=pathlib.Path(path)
+              if p.is_symlink(): raise SystemExit('Symlink rejected')
+              text=p.read_text(encoding='utf8').strip()
+              if not 1<=len(text)<=2000: raise SystemExit('Invalid length')
+              msg=api('sendMessage',chat_id=chat['id'],text=text,link_preview_options={'is_disabled':True})
+              link='https://t.me/Arviloop/'+str(msg['message_id'])
+              print(link)
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out: print(link,file=out)
+          PY
