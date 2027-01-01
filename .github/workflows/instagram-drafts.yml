@@ -1,0 +1,95 @@
+name: Private Instagram drafts
+on:
+  workflow_run:
+    workflows: ["Arviloop Telegram"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  draft:
+    if: github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Typeset private draft
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),run=require('node:child_process').execFileSync
+          const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+          let text
+          if(process.env.GITHUB_EVENT_NAME==='workflow_run'){
+           const paths=run('git',['diff','--diff-filter=A','--name-only','HEAD^','HEAD','--','news/telegram/'],{encoding:'utf8'}).split('\n').filter(p=>/^news\/telegram\/[a-z0-9-]+\.txt$/.test(p))
+           if(!paths.length)process.exit(0)
+           if(paths.length!==1||!fs.lstatSync(paths[0]).isFile())throw Error('Expected one public update')
+           text=fs.readFileSync(paths[0],'utf8').trim()
+          }else text='Welcome to Arviloop\n\nWe build games and software. Follow our progress on TidelineGT and Build It or Crash!'
+          const clean=text.replace(/https?:\/\/\S+/g,'').replace(/^.*[·:]\s*$/gm,'').replace(/\n{3,}/g,'\n\n').trim()
+          const game=/TidelineGT/i.test(clean)?'TidelineGT':/Build It or Crash/i.test(clean)?'Build It or Crash!':'Studio news'
+          let title=clean.split('\n')[0].trim()
+          if(title.length>64||!title)title=game
+          const lines=[]
+          for(const w of title.split(/\s+/)){
+           if(lines.length&&(lines.at(-1)+' '+w).length<=16)lines[lines.length-1]+=' '+w
+           else lines.push(w)
+          }
+          if(lines.length>4||lines.some(l=>l.length>16))lines.splice(0,lines.length,game)
+          const tags=game==='TidelineGT'?'#TidelineGT #MobileGaming':game==='Build It or Crash!'?'#BuildItOrCrash #Roblox':'#GameDev #StudioUpdate'
+          const caption=clean+'\n\nMore updates at the link in our bio.\n\n#Arviloop '+tags
+          const ink='#171614',red='#ef371c',paper='#fcf6e6'
+          let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" font-family="DejaVu Sans" font-weight="bold" fill="'+ink+'"><rect width="1080" height="1350" fill="'+paper+'"/>'
+          function label(x,y,size,str){svg+='<text x="'+x+'" y="'+y+'" font-size="'+size+'">'+esc(str)+'</text>'}
+          label(74,111,40,'Arviloop Technologies')
+          label(820,107,22,'STUDIO NEWS')
+          svg+='<path stroke="black" stroke-width="3" d="M74 150H1006M74 1200H1006"/>'
+          lines.forEach((l,i)=>label(66,270+i*99,Math.min(111,Math.floor(930/l.length)),l))
+          const cy=lines.length>3?885:833
+          for(let i=0;i<22;i++)svg+='<ellipse fill="none" stroke="'+red+'" stroke-width="8" cx="540" cy="'+cy+'" rx="'+(444-i*9)+'" ry="'+(236-i*7)+'" transform="rotate('+(-13+i*2)+' 540 '+cy+')"/>'
+          label(74,1273,32,'arviloop.github.io')
+          label(800,1273,32,'@arviloop')
+          fs.writeFileSync('/tmp/poster.svg',svg+'</svg>')
+          fs.writeFileSync('/tmp/caption.txt',caption)
+          NODE
+          if test -f /tmp/poster.svg; then
+            sudo apt-get update -qq
+            sudo apt-get install -qy librsvg2-bin fonts-dejavu-core
+            rsvg-convert /tmp/poster.svg -o /tmp/poster.png
+          fi
+      - name: Send only to the channel owner
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs')
+          async function api(method,args){
+           const r=await fetch('https://api.telegram.org/bot'+process.env.BOT_TOKEN+'/'+method,{method:'POST',body:args instanceof FormData?args:new URLSearchParams(args),signal:AbortSignal.timeout(30000)})
+           if(!r.ok)throw Error(String(r.status))
+           return (await r.json()).result
+          }
+          async function deliver(){
+           if(!fs.existsSync('/tmp/caption.txt'))return
+           const bot=await api('getMe',{})
+           if(bot.username.toLowerCase()!=='arviloopmanagerbot')throw Error('bot')
+           const chat=await api('getChat',{chat_id:'@Arviloop'})
+           if(chat.type!=='channel'||chat.username.toLowerCase()!=='arviloop')throw Error('channel')
+           const owners=(await api('getChatAdministrators',{chat_id:chat.id})).filter(x=>x.status==='creator'&&!x.user.is_bot)
+           if(owners.length!==1)throw Error('owner')
+           const id=owners[0].user.id
+           const dest=await api('getChat',{chat_id:id})
+           if(dest.type!=='private'||dest.id!==id)throw Error('destination')
+           const body=new FormData()
+           body.append('chat_id',String(id))
+           body.append('document',new Blob([fs.readFileSync('/tmp/poster.png')],{type:'image/png'}),'Arviloop.png')
+           body.append('caption','Instagram draft · Private preview')
+           await api('sendDocument',body)
+           await api('sendMessage',{chat_id:id,text:fs.readFileSync('/tmp/caption.txt','utf8')})
+           console.log('Private image and caption delivered.')
+          }
+          deliver().catch(()=>{console.error('Delivery incomplete. Check owner chat, /start and bot access before retrying.');process.exitCode=1})
+          NODE
