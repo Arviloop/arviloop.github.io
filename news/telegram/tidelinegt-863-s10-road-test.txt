@@ -1,0 +1,7 @@
+TidelineGT on the Galaxy S10
+
+We took TidelineGT through traffic, rain and a night drive on the Galaxy S10. In a short test at 1080p with custom graphics settings, we averaged 60 FPS in open-world traffic, 52 FPS in a five-car race and 44 FPS from the cockpit at night.
+
+We're still working on smoother frame rates, especially behind the wheel at night. These are test results from one phone. The game is still in development.
+
+https://arviloop.github.io/
