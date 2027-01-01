@@ -1,0 +1,46 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><title>Studio HQ · Arviloop</title>
+<style>
+*{box-sizing:border-box}body{background:#111;color:#f8f5eb;font:16px/1.5 Arial;margin:auto;width:min(92%,1060px)}header,nav,.row,aside{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;padding:22px 0;border-bottom:1px solid #444}a{color:inherit}h1,h2{letter-spacing:-.05em;line-height:1.1}h1{font-size:clamp(36px,6vw,72px)}#gate{max-width:460px;margin:8vh auto}input,select,button{padding:13px;border:1px solid #555;background:#202020;color:inherit;font:inherit;border-radius:6px;max-width:100%}input{width:100%;margin:6px 0 14px}button{cursor:pointer}button:hover,button.active,.go{background:#ff5135;color:#111;border-color:#ff5135}small,#note{color:#ff836a}aside div{flex:1;min-width:135px;background:#252525;padding:15px;border-radius:8px}strong{display:block;font-size:29px}nav{margin:28px 0}nav button{padding:7px 12px}.row{padding:16px 0;border-bottom:1px solid #555}.row span{flex:1;overflow-wrap:anywhere;min-width:130px}.done{text-decoration:line-through;opacity:.65}#desk{margin-bottom:60px}#backup{width:auto}p{color:#ccc}#log{margin-bottom:22px}#log input{flex:1;min-width:150px;margin:0}#log button{min-width:85px}#note{position:sticky;bottom:0;background:#111}summary{cursor:pointer}details{margin:25px 0}
+</style>
+<header><nav style="margin:0"><svg width="32" height="34" viewBox="0 0 520 545" aria-hidden="true"><path fill="#ff4128" d="M515 532H398V477C240 638 3 468 71 289C123 135 346 148 360 285Q366 330 340 356C320 275 200 290 219 370C244 451 405 409 394 270C375 74 40 101 31 351Q30 385 44 425C-114 99 218 -97 408 55Q515 130 515 253Z"/></svg> <b>Arviloop / HQ</b></nav><a href="../">← Website</a><button id=lock hidden>Lock</button></header>
+<section id=gate><small>LOCAL WORKSPACE · ENCRYPTED</small><h1 id=heading></h1><p>This vault lives only in this browser. No cloud sync or password recovery. Export a backup before clearing browser data or changing devices.</p>
+<form id=auth><label>Email<input id=email type=email required autocomplete=username></label><label>Passphrase · 12+ characters<input id=pass type=password required minlength=12 autocomplete=current-password></label><label id=repeat>Repeat passphrase<input id=again type=password autocomplete=new-password></label><button class=go id=enter></button></form>
+<details id=restore><summary>Open an encrypted backup</summary><p>Select a backup, then enter its original email and passphrase. Use a browser with no existing vault.</p><input type=file id=backup accept=".json"></details></section>
+<main id=desk hidden><h1>Studio overview</h1><aside id=stats></aside><nav id=tabs></nav><h2 id=topic></h2><p id=help></p>
+<form id=log class=row><input id=item required maxlength=240 placeholder="New entry" aria-label="Entry"><input id=amount type=number step=0.01 placeholder="Amount" aria-label="Numeric value"><button class=go>Add</button></form>
+<div id=list></div><details><summary>Workspace settings</summary><p>Entries and metrics are manual. This vault does not publish content or connect to social accounts. Use one currency for all finance entries. Automatic lock after 10 minutes of inactivity.</p><button id=export>Export encrypted backup</button></details></main><p role=status id=note></p>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),key='arviloop.hq.v1',enc=new TextEncoder(),sub=crypto.subtle,rand=n=>crypto.getRandomValues(new Uint8Array(n)),bytes=a=>new Uint8Array(a),names=['Projects','Tasks','Bugs','Roadmap','Content','Analytics','Finance','Reports'],hints=['Track versions and releases.','Mark finished tasks as done.','Record a project, version and steps to reproduce.','Add the next milestone.','Record a date, platform and draft headline. No automatic publishing.','Manual snapshot. Include date, platform and metric.','Enter income as positive and costs as negative, in one currency.','Paste a short management note or AI summary.'],num=i=>i===5||i===6;
+let salt,k,data,tab=0,timer,existing,imported,busy=false;
+function status(s){$('note').textContent=s}
+function mode(){
+let old=existing||imported;$('heading').textContent=old?'Unlock HQ':'Create your vault';$('repeat').hidden=!!old;$('again').required=!old;$('restore').hidden=!!existing;$('enter').textContent=old?'Unlock':'Create local vault';$('pass').autocomplete=old?'current-password':'new-password'}
+try{existing=localStorage.getItem(key);mode()}catch{status('Browser storage unavailable.')}
+$('backup').onchange=async e=>{let f=e.target.files[0];if(f&&f.size>6000000){status('Backup too large');return}imported=f?await f.text():null;mode()};
+async function save(next){
+let iv=rand(12),c=await sub.encrypt({name:'AES-GCM',iv},k,enc.encode(JSON.stringify(next)));
+if(localStorage.getItem(key)!==existing)throw Error();
+let raw=JSON.stringify({salt:[...salt],iv:[...iv],c:[...bytes(c)]});localStorage.setItem(key,raw);existing=raw;data=next}
+function reset(){clearTimeout(timer);if(data)timer=setTimeout(()=>location.reload(),600000)}
+for(let e of ['pointerdown','keydown','touchstart'])document.addEventListener(e,reset);
+$('lock').onclick=()=>location.reload();window.onpagehide=()=>{if(data)$('desk').hidden=true};window.onpageshow=e=>{if(e.persisted)location.reload()};
+$('auth').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;status('Opening…');
+try{let raw=existing||imported,b=raw?JSON.parse(raw):null;if(!raw&&$('pass').value!==$('again').value){status('Passphrases do not match.');return}
+salt=b?bytes(b.salt):rand(16);let base=await sub.importKey('raw',enc.encode($('email').value.trim().toLowerCase()+'\n'+$('pass').value),'PBKDF2',false,['deriveKey']);
+k=await sub.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+let d=b?JSON.parse(new TextDecoder().decode(await sub.decrypt({name:'AES-GCM',iv:bytes(b.iv)},k,bytes(b.c)))):names.map((_,i)=>i?[]:['TidelineGT · Android','Build It or Crash! · Roblox'].map(t=>({t})));
+if(!Array.isArray(d)||d.length!==8||!d.every(a=>Array.isArray(a)&&a.every(v=>typeof v.t==='string')))throw Error();
+if(!existing)await save(d);else data=d;$('auth').reset();$('gate').hidden=true;$('lock').hidden=$('desk').hidden=false;status('');draw();reset()
+}catch{status('Check email, passphrase, backup and browser storage.')}finally{busy=false}};
+function el(tag,t,c){let a=document.createElement(tag);a.textContent=t;if(c)a.onclick=c;return a}
+async function change(fn){if(busy)return;busy=true;try{let d=structuredClone(data);fn(d[tab]);await save(d);$('log').reset();draw();status('Saved on this device.')}catch{status('Not saved. Check storage or reload after changes in another tab.')}finally{busy=false}}
+function draw(){
+$('stats').replaceChildren();for(let [label,n] of [['Projects',data[0].length],['Open tasks',data[1].filter(x=>!x.done).length],['Open bugs',data[2].filter(x=>!x.done).length],['Net balance',data[6].reduce((a,b)=>a+b.n,0).toFixed(2)]]){let a=el('div',label);a.append(el('strong',n));$('stats').append(a)}
+$('tabs').replaceChildren(...names.map((t,i)=>{let a=el('button',t,()=>{if(!busy){tab=i;$('log').reset();draw()}});if(tab===i)a.className='active';return a}));
+$('topic').textContent=names[tab];$('help').textContent=hints[tab];$('amount').hidden=!num(tab);$('amount').required=num(tab);$('amount').step=tab===5?'1':'0.01';$('list').replaceChildren();
+if(!data[tab].length)$('list').append(el('p','No entries yet.'));
+data[tab].forEach(({t,done,n},i)=>{let r=el('div',''),s=el('span',t+(num(tab)?' · '+n:''));r.className='row';if(done)s.className='done';r.append(s);if([1,2,3].includes(tab))r.append(el('button',done?'Reopen':'Done',()=>change(a=>a[i].done=!done)));r.append(el('button','Edit',()=>{let v=prompt('Entry',t);if(v?.trim())change(a=>a[i].t=v.trim().slice(0,240))}),el('button','Delete',()=>{if(confirm('Delete this entry?'))change(a=>a.splice(i,1))}));$('list').append(r)})}
+$('log').onsubmit=e=>{e.preventDefault();let t=$('item').value.trim();if(t)change(a=>a.unshift({t,n:Number($('amount').value)}))};
+$('export').onclick=()=>{let a=el('a','');a.href=URL.createObjectURL(new Blob([existing],{type:'application/json'}));a.download='Arviloop-HQ-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
+</script></html>
