@@ -1,0 +1,11 @@
+TidelineGT 8.6.4: Beyond the 30 FPS Cap
+
+Why did every rendering test land near 30 FPS? Our diagnostic mode kept switching the frame limiter back on between tests.
+
+We fixed that in the 8.6.4 Premium test build. The benchmark now flags results that still look capped, and you can copy the full report in one tap.
+
+We also trimmed the work needed to draw mirrors and smoothed out a bump at the 20.6 km mark on the Nordschleife.
+
+Phone testing is next. We don’t have new mobile FPS figures yet.
+
+https://arviloop.github.io/
