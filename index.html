@@ -152,6 +152,32 @@ header nav a{min-height:44px;display:flex;align-items:center}
 @media(max-width:800px){.rail a:after{font-size:0}.rail a{font-size:10px}.rail i{margin-right:10px}}
 @media(max-width:470px){.rail a:after{font-size:16px}.rail a{font-size:0}}
 @media(max-height:500px){.scene:after{background:linear-gradient(90deg,#07090bf5,transparent 80%),linear-gradient(0deg,#08090b 24%,transparent 60%)}}
+
+html{-webkit-text-size-adjust:100%}
+.stage{position:-webkit-sticky;position:sticky}
+.scene{z-index:0;pointer-events:none;overflow:hidden}
+#sceneB{z-index:1}
+.copy,#second,#stamp{z-index:2}
+.rail{z-index:3}
+@media (pointer:coarse),(max-width:900px){
+ #reel{height:calc(210vh - var(--head));height:calc(210svh - var(--head))}
+ .stage{height:calc(100vh - var(--head));height:calc(100svh - var(--head))}
+ #sceneB{clip-path:none;transform:translate3d(101%,0,0)}
+ .scene img{filter:none}
+ .scene:after{transform:translateZ(0)}
+ #stamp{filter:none}
+ .frame{clip-path:none!important}
+ .rail{bottom:max(3%,env(safe-area-inset-bottom,0px))}
+ .copy,#second{margin-bottom:env(safe-area-inset-bottom,0px)}
+ .gallerybar button,#caption button{touch-action:manipulation}
+ .copy{animation:none}
+}
+@media(max-height:500px){.rail{bottom:5px}.copy,#second{margin-bottom:0}}
+@media(prefers-reduced-motion:reduce){
+ #reel{height:calc(100vh - var(--head));height:calc(100svh - var(--head))}
+ .stage{position:relative;top:auto}
+ #sceneB{clip-path:none;transform:none}
+}
 </style><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2232%22%20height%3D%2234%22%20viewBox%3D%220%200%20520%20545%22%20aria-hidden%3D%22true%22%3E%3Cpath%20fill%3D%22%23ff4128%22%20d%3D%22M515%20532H398V477C240%20638%203%20468%2071%20289C123%20135%20346%20148%20360%20285Q366%20330%20340%20356C320%20275%20200%20290%20219%20370C244%20451%20405%20409%20394%20270C375%2074%2040%20101%2031%20351Q30%20385%2044%20425C-114%2099%20218%20-97%20408%2055Q515%20130%20515%20253Z%22/%3E%3C/svg%3E"></head><body id="top">
 <header><a class="brand" href="#top"><svg width="32" height="34" viewBox="0 0 520 545" aria-hidden="true"><path fill="#ff4128" d="M515 532H398V477C240 638 3 468 71 289C123 135 346 148 360 285Q366 330 340 356C320 275 200 290 219 370C244 451 405 409 394 270C375 74 40 101 31 351Q30 385 44 425C-114 99 218 -97 408 55Q515 130 515 253Z"/></svg>Arviloop</a><nav><a href="#games">Games</a><a href="#updates">Updates</a><a href="#follow">Follow</a></nav><div id="progress"></div></header>
 <main id="reel">
@@ -207,6 +233,14 @@ function legend(){
  get('choice').innerHTML='<b>'+(side?'Build It or Crash!':'TidelineGT')+' / 0'+(i+1)+'</b>'+choices[side][i][0]
 }
 function select(step){
+ if(reduced.matches){
+  const at=selected[side]+step
+  if(at<0||at>=choices[side].length){
+   side=1-side
+   selected[side]=step>0?-1:choices[side].length
+   paint()
+  }
+ }
  const k=side, i=selected[k]=(selected[k]+step+choices[k].length)%choices[k].length
  const img=scenes[k], src=get(choices[k][i][1]).src
  img.src=src
@@ -275,37 +309,53 @@ frames.forEach(frame=>{
 const blocks=[...document.querySelectorAll('article')]
 const links=[...document.querySelectorAll('header nav a')]
 const clamp=x=>Math.max(0,Math.min(1,x))
-let ticking=false
+const touch=matchMedia('(pointer:coarse), (max-width:900px)')
+const stage=document.querySelector('.stage'),reel=get('reel'),scene=get('sceneB')
+let ticking=false,previous=-1
+function refresh(){previous=-1;requestPaint()}
 function paint(){
  ticking=false
  const y=Math.max(0,scrollY),h=innerHeight,off=reduced.matches
- const t=off?0:clamp(y/Math.max(1,get('reel').offsetHeight-document.querySelector('.stage').offsetHeight))
+ const mobile=touch.matches
+ const distance=Math.max(1,reel.offsetHeight-stage.offsetHeight)
+ const t=off?side:clamp(y/distance)
+ const follow=get('follow').getBoundingClientRect()
  const regions=blocks.map(node=>node.getBoundingClientRect())
  const active=links.filter(a=>document.querySelector(a.hash).getBoundingClientRect().top<h*.5).pop()
  const length=document.documentElement.scrollHeight-h
  get('progress').style.transform='scaleX('+clamp(y/Math.max(1,length))+')'
  links.forEach(a=>a.classList.toggle('active',y>=length-4?a===links[2]:a===active))
- first.style.transform='scale('+(1.04+.31*t)+')'
- second.style.transform='scale('+(1.38-.38*t)+')'
- const x=116-132*clamp((t-.16)/.68)
- get('sceneB').style.clipPath='polygon('+x+'% 0,116% 0,116% 100%,'+(x-16)+'% 100%)'
+ if(t!==previous){
+ previous=t
+ const wipe=clamp((t-.16)/.68)
+ first.style.transform=off?'none':'scale('+(1.04+(mobile ? .13 : .31)*t)+')'
+ second.style.transform=off?'none':'scale('+(1+(mobile ? .15 : .38)*(1-t))+')'
+ if(mobile||off){
+  scene.style.clipPath='none'
+  scene.style.transform='translate3d('+((1-wipe)*101)+'%,0,0)'
+ }else{
+  const x=116-132*wipe
+  scene.style.transform='none'
+  scene.style.clipPath='polygon('+x+'% 0,116% 0,116% 100%,'+(x-16)+'% 100%)'
+ }
  const intro=get('intro')
  intro.style.opacity=1-clamp((t-.2)/.22)
- intro.style.translate='0 '+(-t*14)+'vh'
+ intro.style.translate='0 '+(-t*80)+'px'
  intro.inert=t>.4
  const flash=clamp(1-Math.abs(t-.49)/.16)
  get('stamp').style.opacity=flash
  get('stamp').style.transform='translate(-50%,-50%) scale('+(.72+.28*flash)+')'
  get('second').style.opacity=clamp((t-.56)/.2)
- get('second').style.translate='0 '+(1-t)*20+'vh'
+ get('second').style.translate='0 '+(1-t)*88+'px'
  get('track').style.transform='scaleX('+(.12+t*.88)+')'
  if(side!==Number(t>.5)){side=Number(t>.5);legend();get('count').textContent=side?'02':'01'}
- get('follow').style.setProperty('--draw',off?0:1-clamp((h-get('follow').getBoundingClientRect().top)/get('follow').offsetHeight))
+ }
+ get('follow').style.setProperty('--draw',off?0:1-clamp((h-follow.top)/Math.max(1,follow.height)))
  regions.forEach((r,i)=>{
  const f=off||blocks[i].matches(":focus-within")?1:clamp((h-r.top)/Math.min(r.height*.78,h*.62))
- frames[i].style.clipPath='inset(0 '+(1-f)*32+'% 0 0)'
+ if(mobile)frames[i].style.clipPath='none';else frames[i].style.clipPath='inset(0 '+(1-f)*32+'% 0 0)'
  frames[i].style.transform='translateY('+(1-f)*44+'px)'
- for(const img of frames[i].children)img.style.transform='scale('+(1+.21*(1-f))+')'
+ for(const img of frames[i].children)img.style.transform=mobile?'none':'scale('+(1+.21*(1-f))+')'
  const copy=blocks[i].lastElementChild
  copy.style.transform='translateY('+(1-f)*72+'px)'
  copy.style.opacity=.25+.75*f
@@ -313,8 +363,11 @@ function paint(){
 }
 function requestPaint(){if(!ticking){ticking=true;requestAnimationFrame(paint)}}
 addEventListener('scroll',requestPaint,{passive:true})
-addEventListener('resize',requestPaint)
-reduced.addEventListener('change',requestPaint)
+addEventListener('resize',refresh)
+addEventListener('pageshow',refresh)
+addEventListener('scrollend',requestPaint)
+if(window.visualViewport)visualViewport.addEventListener('resize',requestPaint,{passive:true})
+for(const mq of [reduced,touch])mq.addEventListener('change',refresh)
 document.addEventListener('toggle',requestPaint,true)
 document.addEventListener('focusin',requestPaint)
 document.addEventListener('focusout',requestPaint)
