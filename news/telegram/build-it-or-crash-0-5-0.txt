@@ -1,0 +1,9 @@
+Build It or Crash! 0.5.0 Preview
+
+One highway, 11 connected regions. In our latest test build, you can drive through them all without leaving Endless Highway.
+
+We rebuilt Scrapworks Island, gave cars, boats and planes their own dashboards, and added six camera views. We also fixed a bug that could leave a slow-loading vehicle stranded for an entire round.
+
+Build It or Crash! is still in development.
+
+https://arviloop.github.io/
